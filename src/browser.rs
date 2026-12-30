@@ -750,7 +750,7 @@ const HELP_KEYS: [&str; 40] = [
     "b",
     "Spawn shell in current directory",
     "q",
-    "Quit ncdu",
+    "Quit fastdu",
 ];
 
 const HELP_FLAGS: [&str; 16] = [
@@ -1108,35 +1108,85 @@ fn info_draw(b: &mut Browser) {
     ui::addstr(b" to close this window");
 }
 
+fn help_keylines() -> usize {
+    let term_rows = ui::rows();
+    let max_height = term_rows.saturating_sub(2).max(9);
+    let height = (5 + (HELP_KEYS.len() / 2) as u32).min(max_height);
+    height.saturating_sub(5).max(1) as usize
+}
+
 fn help_draw(b: &mut Browser) {
-    let bxi = Boxed::create(15, 60, b"ncdu help");
-    bxi.tab(30, b.help_tab == HelpTab::Keys, 1, b"Keys");
-    bxi.tab(39, b.help_tab == HelpTab::Flags, 2, b"Format");
-    bxi.tab(50, b.help_tab == HelpTab::About, 3, b"About");
-    bxi.mv(13, 42);
-    ui::addstr(b"Press ");
-    ui::style(Style::Key);
-    ui::addch(b'q' as u32);
+    let total_keys = HELP_KEYS.len() / 2;
+    let max_height = ui::rows().saturating_sub(2).max(9);
+    let height = match b.help_tab {
+        HelpTab::Keys => (5 + total_keys as u32).min(max_height),
+        _ => 15u32.min(max_height.max(9)),
+    };
+    let width = 60u32.min(ui::cols().saturating_sub(2).max(40));
+    let bxi = Boxed::create(height, width, b"fastdu help");
+    let tab_pos = |off: u32| width.saturating_sub(30) + off;
+    bxi.tab(tab_pos(0), b.help_tab == HelpTab::Keys, 1, b"Keys");
+    bxi.tab(tab_pos(9), b.help_tab == HelpTab::Flags, 2, b"Format");
+    bxi.tab(tab_pos(20), b.help_tab == HelpTab::About, 3, b"About");
+    // Footer with navigation hints.
+    let footer = b"j/k scroll  h/l / 1-3 tabs  q close";
+    bxi.mv(height - 2, (width.saturating_sub(footer.len() as u32)) / 2);
+    let mut pos = 0usize;
+    let parts: [(&[u8], bool); 8] = [
+        (b"j/k", true),
+        (b" scroll  ", false),
+        (b"h/l", true),
+        (b" / ", false),
+        (b"1-3", true),
+        (b" tabs  ", false),
+        (b"q", true),
+        (b" close", false),
+    ];
+    for (text, is_key) in parts {
+        ui::style(if is_key { Style::Key } else { Style::Default });
+        ui::addstr(text);
+        pos += text.len();
+    }
+    let _ = pos;
     ui::style(Style::Default);
-    ui::addstr(b" to close");
     match b.help_tab {
         HelpTab::Keys => {
-            let keylines = 10;
+            let keylines = help_keylines();
+            let max_offset = total_keys.saturating_sub(keylines);
+            if b.help_offset as usize > max_offset {
+                b.help_offset = max_offset as u32;
+            }
+            let start = b.help_offset as usize;
+            let end = (start + keylines).min(total_keys);
             let mut line: u32 = 1;
-            let mut i = (b.help_offset * 2) as usize;
-            while i < ((b.help_offset + keylines) * 2) as usize && i + 1 < HELP_KEYS.len() {
+            for idx in start..end {
                 line += 1;
-                bxi.mv(line, 13u32.saturating_sub(HELP_KEYS[i].len() as u32));
+                let key = HELP_KEYS[idx * 2];
+                let desc = HELP_KEYS[idx * 2 + 1];
+                bxi.mv(line, 13u32.saturating_sub(key.len() as u32));
                 ui::style(Style::Key);
-                ui::addstr(HELP_KEYS[i].as_bytes());
+                ui::addstr(key.as_bytes());
                 ui::style(Style::Default);
                 ui::addch(b' ' as u32);
-                ui::addstr(HELP_KEYS[i + 1].as_bytes());
-                i += 2;
+                ui::addstr(desc.as_bytes());
             }
-            if b.help_offset < ((HELP_KEYS.len() / 2) as u32 - keylines) {
-                bxi.mv(12, 25);
-                ui::addstr(b"-- more --");
+            if max_offset > 0 {
+                bxi.mv(height - 3, 18);
+                ui::style(Style::Key);
+                ui::addstr(b"j/k");
+                ui::style(Style::Default);
+                let msg = format!(
+                    " {}-{} of {} {}",
+                    start + 1,
+                    end,
+                    total_keys,
+                    if end < total_keys {
+                        "more below"
+                    } else {
+                        "end"
+                    }
+                );
+                ui::addstr(msg.as_bytes());
             }
         }
         HelpTab::Flags => {
@@ -1159,7 +1209,7 @@ fn help_draw(b: &mut Browser) {
         }
         HelpTab::About => {
             for (n, s) in LOGO.iter().enumerate() {
-                bxi.mv(n as u32 + 3, 12);
+                bxi.mv(n as u32 + 3, 10);
                 let mut i: u32 = 29;
                 while i > 1 {
                     i -= 1;
@@ -1173,7 +1223,7 @@ fn help_draw(b: &mut Browser) {
             }
             ui::style(Style::Default);
             bxi.mv(3, 43);
-            ui::addstr(b"NCurses");
+            ui::addstr(b"Fast");
             bxi.mv(4, 43);
             ui::addstr(b"Disk");
             bxi.mv(5, 43);
@@ -1182,10 +1232,12 @@ fn help_draw(b: &mut Browser) {
             bxi.mv(7, 43);
             ui::addstr(config::PROGRAM_VERSION.as_bytes());
             ui::style(Style::Default);
-            bxi.mv(9, 11);
-            ui::addstr(b"Written by Yorhel <projects@yorhel.nl>");
+            bxi.mv(9, 8);
+            ui::addstr(b"Original ncdu by Yorhel <projects@yorhel.nl>");
             bxi.mv(10, 16);
-            ui::addstr(b"https://dev.yorhel.nl/ncdu");
+            ui::addstr(b"Rust port by Joris Deerenberg");
+            bxi.mv(11, 12);
+            ui::addstr(b"github.com/JPDeerenberg/fastdu");
         }
     }
 }
@@ -1213,7 +1265,7 @@ fn help_key_input(b: &mut Browser, ch: i32) {
         }
         c if c == b'j' as i32 || c == b' ' as i32 || c == ui::KEY_DOWN || c == ui::KEY_NPAGE => {
             let max = if b.help_tab == HelpTab::Keys {
-                (HELP_KEYS.len() / 2 - 10) as u32
+                (HELP_KEYS.len() / 2).saturating_sub(help_keylines()) as u32
             } else {
                 0
             };
@@ -1253,7 +1305,14 @@ pub fn draw() {
     ui::move_cursor(0, 0);
     ui::hline(b' ' as u32, ui::cols());
     ui::move_cursor(0, 0);
-    ui::addstr(b"ncdu 2.9.2 ~ Use the arrow keys to navigate, press ");
+    ui::addstr(
+        format!(
+            "{} {} ~ Use the arrow keys to navigate, press ",
+            config::PROGRAM_NAME,
+            config::PROGRAM_VERSION
+        )
+        .as_bytes(),
+    );
     ui::style(Style::KeyHd);
     ui::addch(b'?' as u32);
     ui::style(Style::Hd);

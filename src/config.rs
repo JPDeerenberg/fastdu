@@ -6,6 +6,7 @@ use std::sync::{LazyLock, RwLock};
 
 use crate::util;
 
+pub const PROGRAM_NAME: &str = "fastdu";
 pub const PROGRAM_VERSION: &str = "2.9.2";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -712,7 +713,7 @@ pub fn parse_args() -> Cli {
             Ok(Some(opt)) => {
                 if !opt.opt {
                     if scan_dir.is_some() {
-                        crate::ui::die("Multiple directories given, see ncdu -h for help.\n");
+                        crate::ui::die("Multiple directories given, see fastdu -h for help.\n");
                     }
                     scan_dir = Some(opt.val);
                     continue;
@@ -782,14 +783,14 @@ pub fn parse_args() -> Cli {
 }
 
 pub fn version() -> ! {
-    print!("ncdu {}\n", PROGRAM_VERSION);
+    print!("{} {}\n", PROGRAM_NAME, PROGRAM_VERSION);
     std::process::exit(0);
 }
 
 pub fn help() -> ! {
     print!(
         "{}",
-        r#"ncdu <options> <directory>
+        r#"fastdu <options> <directory>
 
 Mode selection:
   -h, --help                 This help message
@@ -834,12 +835,12 @@ Interface options:
   --sort COLUMN-(asc/desc)   disk-usage / name / apparent-size / itemcount / mtime
   --enable-natsort           Use natural order when sorting by name
   --group-directories-first  Sort directories before files
-  --confirm-quit             Ask confirmation before quitting ncdu
+  --confirm-quit             Ask confirmation before quitting fastdu
   --no-confirm-delete        Don't ask confirmation before deletion
   --delete-command CMD       Command to run for file deletion
   --color SCHEME             off / dark / dark-bg
 
-Refer to `man ncdu` for more information.
+More information: https://github.com/JPDeerenberg/fastdu
 "#
     );
     std::process::exit(0);
