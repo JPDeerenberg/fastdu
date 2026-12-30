@@ -1,0 +1,22 @@
+[package]
+name = "fastdu"
+version = "2.9.2"
+edition = "2021"
+license = "MIT"
+description = "ncdu Rust port with the same UI and automatic multi-core scanning"
+
+[[bin]]
+name = "fastdu"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+rustc-hash = "2"
+zstd = { version = "0.13", default-features = false, features = ["pkg-config"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
